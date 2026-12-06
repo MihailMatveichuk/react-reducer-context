@@ -145,6 +145,41 @@ export function ContextDemo() {
 
 **Что происходит при клике?** Кнопка вызывает `setTheme`. React обновляет состояние в `ContextDemo`, и провайдер получает новое `value`. Первый `Preview` читает тему из ближайшего провайдера и меняет надпись. Второй `Preview` находится снаружи, поэтому продолжает показывать светлую тему из `createContext("light")`.
 
+### Кто перерендерится при смене темы?
+
+**Подписка на контекст.** Вызов `useContext(ThemeContext)` подписывает компонент на тему. Когда `value` ближайшего провайдера меняется, React снова вызывает функцию компонента. Это и есть повторный рендер. Компонент, который просто находится внутри провайдера и сам тему не читает, может перерендериться вместе с родителем. Подписку создаёт именно вызов `useContext`. [Как React обновляет читателей контекста](https://react.dev/reference/react/useContext#caveats)
+
+**Что меняет `memo`?** Оно помогает пропустить повторный рендер, вызванный рендером родителя, если входные данные компонента (пропсы) остались прежними. Попробуйте импортировать `memo` из React, добавить после объявления `Preview` строку ниже и заменить оба `<Preview />` на `<MemoPreview />`.
+
+```jsx
+const MemoPreview = memo(Preview);
+```
+
+При нажатии на переключатель образец внутри провайдера всё равно покажет новую тему. Даже при одинаковых пропсах он получает новое значение через `useContext`. [Как `memo` работает с контекстом](https://react.dev/reference/react/memo#updating-a-memoized-component-using-a-context)
+
+**Что меняет React Compiler?** Если подключить компилятор, он может автоматически пропускать лишнюю работу при повторном рендере родителя, и ручной `memo` обычно нужен реже. Подписка работает так же: если провайдер передал новую тему, `Preview` получит её. В этом учебном проекте компилятор не подключён, поэтому опыт выше показывает работу ручного `memo`. [React Compiler и `memo`](https://react.dev/reference/react/memo#do-i-still-need-reactmemo-if-i-use-react-compiler)
+
+**Главная особенность видна в корзине из пункта 3.** React сравнивает старое и новое `value` целиком через `Object.is`. Когда меняется `quantity`, объект `{ quantity, dispatch }` становится новым, хотя сама функция `dispatch` остаётся прежней. Строка `const { dispatch } = useContext(CartContext)` подписывает компонент на весь объект. Если обернуть такой компонент в `memo`, он всё равно перерендерится при смене `value`. React Compiler тоже сохраняет эту подписку и может переиспользовать части результата, которые остались прежними. [Сравнение значений контекста](https://react.dev/reference/react/useContext#caveats) · [Что оптимизирует React Compiler](https://react.dev/learn/react-compiler/introduction#what-kind-of-memoization-does-react-compiler-add)
+
+**Где оптимизация сработает?** Пусть один компонент читает контекст, а отдельной кнопке передаёт только `dispatch` как проп. Добавьте `memo` к импорту из React, если захотите попробовать этот пример внутри файла корзины.
+
+```jsx
+function AddNotebook() {
+    const { dispatch } = useContext(CartContext);
+    return <AddButton dispatch={dispatch} />;
+}
+
+const AddButton = memo(function AddButton({ dispatch }) {
+    return (
+        <button onClick={() => dispatch({ type: "added", amount: 1 })}>
+            Добавить в корзину
+        </button>
+    );
+});
+```
+
+При смене количества `AddNotebook` перерендерится из-за подписки. У `AddButton` единственный проп `dispatch` остался прежним, поэтому `memo` может пропустить её рендер. С подключённым React Compiler такой пропуск возможен автоматически. Если передать кнопке ещё и `quantity` и показывать его в надписи, кнопке понадобится новый рендер при смене числа. [Чтение контекста в родительском компоненте](https://react.dev/reference/react/memo#updating-a-memoized-component-using-a-context) · [Автоматическая оптимизация вместо ручного `memo`](https://react.dev/reference/react/memo#do-i-still-need-reactmemo-if-i-use-react-compiler)
+
 **Проверьте себя.** Что произойдёт, если поместить оба образца внутрь одного провайдера? Сначала предположите, потом попробуйте перенести правый `<Preview />` под левый и нажмите кнопку.
 
 [Код примера с темой](./src/demos/ContextDemo.jsx) · [useContext в документации React](https://react.dev/reference/react/useContext)
